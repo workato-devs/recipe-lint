@@ -1,6 +1,7 @@
 # Recipe Linter: Tiered Validation for Workato Recipe JSON
 
 **Author(s):** Zayne Turner, Claude [role: assistant; harness: Claude Code]
+**Amended-by:** Claude [role: assistant; harness: Claude Code; model: Opus 5.5], dir. Zayne Turner — December 2026
 **Amended-by:** Claude [role: assistant; harness: Claude Code; model: Opus 5.5], dir. Zayne Turner — October 2026
 **Amended-by:** Codex [role: assistant; harness: Codex; model: GPT-5], dir. Zayne Turner — July 2026
 **Amended-by:** Claude [role: assistant; harness: Claude Code; model: Opus 4.8], dir. Zayne Turner — June 2026
@@ -10,6 +11,7 @@
 **Implemented:** March 20, 2026 (IGM port + Tiers 2-3)
 
 **Amendments:**
+- December 15, 2026 — Config discovery is plugin-side, not host-provided; project root is the folder containing `.wk/`; `ignore_files` is root-relative as specified (#39)
 - October 17, 2026 — IGM models `foreach`/`repeat` loops (loop/exit edges); fixes loop false positives (#32)
 - July 21, 2026 — Optional plugin-owned text renderer added; structured lint results remain canonical
 - June 16, 2026 — Linter split into standalone `recipe-lint` repo; "Where Things Live" layout corrected
@@ -579,6 +581,29 @@ User runs: wk push
 9. --skip-lint bypasses hook dispatch entirely
 ```
 
+> **Amendment (December 2026): the plugin discovers `.wklintrc.json`; the host does not send
+> `config_path` (#39).** The request above has wk resolve the config and send `config_path`.
+> Neither side built that: wk sends only `project_root` and `files`, recipe-lint's
+> `prePushParams` had no `config_path` field, and `lint.pre_push` passed no config at all. So
+> `.wklintrc.json`, its `profile` field, and `.wklint/rules/` and `.wklint/profiles/` never
+> affected `wk push`. `lint.run` discovery was never specified, and in practice the config
+> loaded only with an explicit `--config-path`.
+>
+> Decision: recipe-lint resolves the config itself (`resolveProjectPaths` in
+> `pkg/lint/config.go`). An explicit `--config-path` wins, and its folder is the project
+> root. Otherwise the project root is the folder containing `.wk/` (wk's `FindProjectRoot`,
+> wk ADR-005 Decision 5) and the config is `<project root>/.wklintrc.json`. `lint.pre_push`
+> takes the root from wk's `project_root`. `lint.run` and `lint.describe_rules` get no root
+> from wk, so they walk up from the working directory, which the plugin inherits from wk. The
+> plugin already owns `.wklint/rules/` and `.wklint/profiles/` under the same root, and wk
+> stays generic: it doesn't need to know recipe-lint's file names, and no wk change was needed.
+> An explicit `--config-path` that isn't a file emits `CONFIG_PATH_INVALID` (warn) instead of
+> being skipped silently, and does not fall back to the discovered config.
+>
+> Two more details above are stale. The bypass flag wk ships is `--skip-hooks`, not
+> `--skip-lint` (it skips every plugin's pre-push hook). And the "push set" wk sends is every
+> file in the sync folder with its status, unchanged files included, not just changed ones.
+
 ### `--json` Output (Agent-Native)
 
 Agents consume lint results as structured JSON:
@@ -612,6 +637,15 @@ Rule suppression ships in Phase 1. Without it, the `wk push` lint gate will driv
 ### `.wklintrc.json` — project-level configuration
 
 Located at the project root (next to `wk.toml`). Loaded by `pkg/lint/config.go`.
+
+> **Amendment (December 2026): "next to `wk.toml`" means the folder containing `.wk/` (#39).**
+> wk moved `wk.toml` into `.wk/` (wk ADR-005), which made this line ambiguous; the config sits
+> beside `.wk/`, not inside it. See the pre-push amendment above for how it's discovered.
+> `ignore_files` did not match the schema below: it matched patterns against the file's base
+> name or the path as given, never relative to the project root, so a pattern like
+> `legacy/*.recipe.json` failed against the absolute paths pre-push sends. It now also matches
+> the root-relative path (with `/` on every platform). Base-name matching is kept for
+> patterns like `*.draft.recipe.json`.
 
 ```json
 {

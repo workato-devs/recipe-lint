@@ -122,11 +122,12 @@ Resolves datapill references across steps using the control flow graph and step 
 | `DP_TRIGGER_PATH` | API endpoint datapill paths should start with `"request"` | info |
 | `DP_PATH_RESOLVES` | Datapill `path` must resolve to a field declared in the referenced step's `extended_output_schema` (recipe-EOS-only; dynamic/open schemas are skipped) | warn |
 
-## Custom Rule Loading
+## Rule and Config Loading
 
-Emitted during rule file discovery, not tied to a specific tier.
+Emitted while loading config and rule files, not tied to a specific tier.
 
 | Rule ID | Description | Default |
 |---------|-------------|---------|
 | `CUSTOM_RULE_INVALID` | A custom rule file could not be parsed or a rule failed validation (shows file path and error) | warn |
 | `SKILLS_PATH_INVALID` | `--skills-path` was given but is not a directory, so no connector lint rules were loaded | warn |
+| `CONFIG_PATH_INVALID` | `--config-path` was given but is not a file, so no `.wklintrc.json` settings were applied. The discovered project config is not used as a fallback. | warn |

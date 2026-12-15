@@ -3,7 +3,6 @@ package lint
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/workato-devs/recipe-lint/pkg/igm"
 	"github.com/workato-devs/recipe-lint/pkg/recipe"
@@ -14,9 +13,14 @@ type LintOptions struct {
 	Tiers      []int
 	SkillsPath string
 	ConfigPath string
-	Filename   string
-	Profile    string
-	PluginDir  string
+	// ProjectRoot is the wk project root (the folder that contains .wk/). When
+	// ConfigPath is empty, the config is discovered at
+	// ProjectRoot/.wklintrc.json and project rules/profiles load from
+	// ProjectRoot/.wklint/. Ignored when ConfigPath is set.
+	ProjectRoot string
+	Filename    string
+	Profile     string
+	PluginDir   string
 }
 
 // LintRecipe lints raw recipe JSON bytes and returns diagnostics.
@@ -25,8 +29,21 @@ type LintOptions struct {
 // overrides) implements ADR-0001 (docs/adrs/0001-tiered-lint-architecture.md).
 // If you change tier ordering or semantics, amend that ADR in the same PR.
 func LintRecipe(data []byte, opts LintOptions) ([]LintDiagnostic, error) {
-	// 1. Load config
-	cfg, err := LoadConfig(opts.ConfigPath)
+	// 1. Resolve and load config. An explicit config path that doesn't point
+	// at a file would otherwise be skipped silently, so surface it (#31, #39).
+	var diags []LintDiagnostic
+	configPath, projectRoot := resolveProjectPaths(opts.ConfigPath, opts.ProjectRoot)
+	if opts.ConfigPath != "" {
+		if info, statErr := os.Stat(opts.ConfigPath); statErr != nil || info.IsDir() {
+			diags = append(diags, LintDiagnostic{
+				Level:   LevelWarn,
+				RuleID:  "CONFIG_PATH_INVALID",
+				Message: fmt.Sprintf("config path %s is not a file; no %s settings were applied", opts.ConfigPath, ConfigFileName),
+			})
+			configPath = ""
+		}
+	}
+	cfg, err := LoadConfig(configPath)
 	if err != nil {
 		return nil, err
 	}
@@ -39,10 +56,6 @@ func LintRecipe(data []byte, opts LintOptions) ([]LintDiagnostic, error) {
 
 	var resolvedProfile *ResolvedProfile
 	if profileName != "" {
-		projectRoot := ""
-		if opts.ConfigPath != "" {
-			projectRoot = filepath.Dir(opts.ConfigPath)
-		}
 		discovered, err := discoverProfiles(projectRoot, opts.PluginDir)
 		if err != nil {
 			return nil, err
@@ -54,7 +67,7 @@ func LintRecipe(data []byte, opts LintOptions) ([]LintDiagnostic, error) {
 	}
 
 	// 3. Check ShouldIgnoreFile
-	if cfg != nil && cfg.ShouldIgnoreFile(opts.Filename) {
+	if cfg != nil && cfg.ShouldIgnoreFile(opts.Filename, projectRoot) {
 		return nil, nil
 	}
 
@@ -70,8 +83,6 @@ func LintRecipe(data []byte, opts LintOptions) ([]LintDiagnostic, error) {
 			tierSet[t] = true
 		}
 	}
-
-	var diags []LintDiagnostic
 
 	// 4. Run Tier 0 if requested
 	if tierSet[0] {
@@ -140,10 +151,6 @@ func LintRecipe(data []byte, opts LintOptions) ([]LintDiagnostic, error) {
 	}
 
 	// 7c. Load custom rules from skills + project .wklint/rules/
-	projectRoot := ""
-	if opts.ConfigPath != "" {
-		projectRoot = filepath.Dir(opts.ConfigPath)
-	}
 	customRules, loadWarnings, err := LoadCustomRules(opts.SkillsPath, projectRoot)
 	if err != nil {
 		return diags, err
