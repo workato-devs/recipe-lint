@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `.wklintrc.json` is now discovered automatically (#39). It was only read with an explicit
+  `--config-path`, and the `wk push` pre-push check never read it, so severity overrides
+  couldn't unblock a push (#38). The config now lives at the project root, the folder that
+  contains `.wk/`. Pre-push uses the project root wk sends; `wk lint` walks up from the
+  current directory to the first `.wk/wk.toml`. `--config-path` still wins when given.
+  `.wklint/rules/` and `.wklint/profiles/` are discovered from the same root.
+- `ignore_files` patterns now match the path relative to the project root, as documented
+  (#39). Previously a pattern like `legacy/*.recipe.json` never matched the absolute paths
+  pre-push sends. Base-name patterns like `*.draft.recipe.json` still work.
+
+### Added
+
+- `CONFIG_PATH_INVALID` (#39): a `--config-path` that doesn't exist or isn't a file now emits a
+  warning instead of silently applying no config.
+
+### Changed
+
+- **This can make `wk push` stricter.** Project files that were ignored without
+  `--config-path` now apply automatically, in `wk lint` and at pre-push. Pre-push lints every
+  `.recipe.json` in the sync folder, unchanged ones included, so a single new error can block
+  a push for recipes nobody touched. Check these before upgrading:
+  - **`.wklintrc.json`**: a `"profile": "strict"`, a rule raised to `"error"`, or a profile
+    name that doesn't exist now takes effect.
+  - **`.wklint/rules/`**: project rules now load even when there is no `.wklintrc.json`.
+    Any rule at `"error"` level can block pushes.
+  - **A malformed `.wklintrc.json`** now fails every lint and blocks every push, with an
+    error that names the file. Fix the file or remove it.
+- Config errors now name the file (e.g. `config /path/.wklintrc.json is not valid JSON: …`).
+  Before, a malformed config gave only the JSON parser's message.
+
 ## [1.2.0] -- 2026-10-17
 
 ### Added

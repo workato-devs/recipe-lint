@@ -44,7 +44,7 @@ Workflows pin every third-party action to a full 40-character commit SHA with th
 
 All lint runs flow through `LintRecipe(data, opts)`. The pipeline is:
 
-1. **Load config** — `.wklintrc.json` for severity overrides, ignore patterns
+1. **Load config** — `.wklintrc.json` for severity overrides, ignore patterns. The plugin discovers it, not the host (#39): `--config-path` wins; otherwise `<project root>/.wklintrc.json`, where the project root is the folder containing `.wk/` (from wk's `project_root` in pre-push, or by walking up from cwd in `lint.run`/`lint.describe_rules`). `.wklint/rules/` and `.wklint/profiles/` hang off the same root (`resolveProjectPaths` in `config.go`).
 2. **Resolve profile** — embedded profiles (`profiles/*.json`) → plugin-bundled → project-level `.wklint/profiles/`; inheritance via `extends`
 3. **Tier 0** — pre-parse schema validation (valid JSON, required top-level keys, config shape, step field presence). Errors here halt the pipeline. Tier 0 rules stay as Go code in `tier0_schema.go` but have catalog-only JSON entries in `builtin_rules.json`.
 4. **Parse recipe** — `pkg/recipe.Parse()` produces `ParsedRecipe` with a flat step list and JSON pointers
@@ -75,7 +75,7 @@ Field paths use dot notation (`input.response.responses`) resolved by `resolveFi
 
 Rules are loaded from three sources (in order): embedded `builtin_rules.json`, connector `lint-rules.json` files via `--skills-path`, and project `.wklint/rules/*.json`.
 
-**Pipeline diagnostics** are emitted by the pipeline, not by catalog rules, and have no `builtin_rules.json` entry: `CUSTOM_RULE_INVALID` (unparseable rule file, including a malformed `lint-rules.json`), `SKILLS_PATH_INVALID` (`--skills-path` given but not a directory), `IGM_BUILD_FAILED`. They are documented in `docs/rule-reference.md` and can still be overridden by rule ID.
+**Pipeline diagnostics** are emitted by the pipeline, not by catalog rules, and have no `builtin_rules.json` entry: `CUSTOM_RULE_INVALID` (unparseable rule file, including a malformed `lint-rules.json`), `SKILLS_PATH_INVALID` (`--skills-path` given but not a directory), `CONFIG_PATH_INVALID` (`--config-path` given but not a file), `IGM_BUILD_FAILED`. They are documented in `docs/rule-reference.md` and can still be overridden by rule ID.
 
 ### Severity Override Chain
 
@@ -89,6 +89,7 @@ The host is [`workato-devs/wk`](https://github.com/workato-devs/wk). Verified ag
 - **`plugin.toml` `files`** (wk ≥ 1.1.0; older hosts ignore it) lists what install copies besides the manifest and entrypoint. A pattern that matches nothing fails the install, so anything listed must exist in every install layout: the release archive (Homebrew `libexec/`, Scoop app dir) and a source checkout after `make build`. The archive contents are set by `archives.files` in `.goreleaser.yaml`. Keep the two in sync.
 - **Text vs JSON output.** `wk lint` calls `lint.render` only for text output. `--json` and the global `--raw` flag bypass it and emit the `lint.run` result. The renderer cannot change the exit code.
 - **Reserved flag names.** `raw` is a wk global flag. Don't declare a plugin flag with that name.
+- **Plugin cwd and `project_root`.** wk starts the plugin in its own working directory and sends `project_root` (the folder containing `.wk/`) only to `lint.pre_push`, along with every file in the sync folder (unchanged ones included). It sends no config or skills path, so config discovery is the plugin's job.
 - **Pre-push.** Only `error`-level diagnostics fail `lint.pre_push` and block `wk push`. `warn`/`info` never do. Changing a rule's default level to `error` is a user-visible, push-blocking change.
 
 ## Design Principles

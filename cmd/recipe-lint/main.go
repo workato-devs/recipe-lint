@@ -338,6 +338,7 @@ func handleLintRun(req RPCRequest) RPCResponse {
 	}
 
 	expandedFiles, dirErrors := expandFiles(params.Files)
+	projectRoot := cwdProjectRoot()
 
 	result := lintRunResult{
 		Files: make([]fileDiagnostics, 0, len(expandedFiles)),
@@ -361,12 +362,13 @@ func handleLintRun(req RPCRequest) RPCResponse {
 		}
 
 		opts := lint.LintOptions{
-			Tiers:      params.Tiers,
-			SkillsPath: params.SkillsPath,
-			ConfigPath: params.ConfigPath,
-			Filename:   file,
-			Profile:    params.Profile,
-			PluginDir:  params.PluginDir,
+			Tiers:       params.Tiers,
+			SkillsPath:  params.SkillsPath,
+			ConfigPath:  params.ConfigPath,
+			ProjectRoot: projectRoot,
+			Filename:    file,
+			Profile:     params.Profile,
+			PluginDir:   params.PluginDir,
 		}
 
 		diags, err := lint.LintRecipe(data, opts)
@@ -470,6 +472,13 @@ func handlePrePush(req RPCRequest) RPCResponse {
 		}
 	}
 
+	// wk sends the project root; fall back to the working directory for a
+	// host that doesn't.
+	projectRoot := params.ProjectRoot
+	if projectRoot == "" {
+		projectRoot = cwdProjectRoot()
+	}
+
 	result := prePushResult{
 		Passed:      true,
 		Diagnostics: make([]prePushDiagnostic, 0),
@@ -490,9 +499,10 @@ func handlePrePush(req RPCRequest) RPCResponse {
 		}
 
 		opts := lint.LintOptions{
-			Filename:  file,
-			Profile:   params.Profile,
-			PluginDir: params.PluginDir,
+			ProjectRoot: projectRoot,
+			Filename:    file,
+			Profile:     params.Profile,
+			PluginDir:   params.PluginDir,
 		}
 
 		diags, err := lint.LintRecipe(data, opts)
@@ -557,8 +567,9 @@ func handleDescribeRules(req RPCRequest) RPCResponse {
 	}
 
 	catalog, err := lint.DescribeRules(lint.DescribeOptions{
-		SkillsPath: params.SkillsPath,
-		ConfigPath: params.ConfigPath,
+		SkillsPath:  params.SkillsPath,
+		ConfigPath:  params.ConfigPath,
+		ProjectRoot: cwdProjectRoot(),
 	})
 	if err != nil {
 		return RPCResponse{
@@ -576,6 +587,17 @@ func handleDescribeRules(req RPCRequest) RPCResponse {
 		ID:      req.ID,
 		Result:  catalog,
 	}
+}
+
+// cwdProjectRoot returns the wk project root containing the working directory,
+// or "" if there is none. wk starts the plugin in its own working directory,
+// so this is the project wk itself resolves (#39).
+func cwdProjectRoot() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return lint.FindProjectRoot(wd)
 }
 
 func expandFiles(paths []string) ([]string, []fileDiagnostics) {

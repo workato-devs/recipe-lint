@@ -1,7 +1,5 @@
 package lint
 
-import "path/filepath"
-
 // RuleDescription describes a single rule in the catalog.
 type RuleDescription struct {
 	RuleID       string `json:"rule_id"`
@@ -22,6 +20,9 @@ type RuleCatalog struct {
 type DescribeOptions struct {
 	SkillsPath string
 	ConfigPath string
+	// ProjectRoot locates project rules (.wklint/rules/) when ConfigPath is
+	// empty. See LintOptions.ProjectRoot.
+	ProjectRoot string
 }
 
 // DescribeRules returns the full rule catalog from all configured sources.
@@ -44,10 +45,7 @@ func DescribeRules(opts DescribeOptions) (*RuleCatalog, error) {
 		})
 	}
 
-	projectRoot := ""
-	if opts.ConfigPath != "" {
-		projectRoot = filepath.Dir(opts.ConfigPath)
-	}
+	_, projectRoot := resolveProjectPaths(opts.ConfigPath, opts.ProjectRoot)
 
 	customRules, _, err := LoadCustomRules(opts.SkillsPath, projectRoot)
 	if err != nil {

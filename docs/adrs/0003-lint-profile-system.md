@@ -1,6 +1,7 @@
 # Lint Profile System
 
 **Author(s):** Zayne Turner
+**Amended-by:** Claude [role: assistant; harness: Claude Code; model: Opus 5.5], dir. Zayne Turner — December 2026
 **Status:** Accepted
 **Date:** March 9, 2026
 **Implemented:** March 9, 2026
@@ -53,6 +54,13 @@ Profiles are discovered from two locations, in precedence order:
    - Provides Workato-shipped defaults (e.g., `standard.json`, `strict.json`)
 
 Project profiles take precedence over plugin-bundled profiles of the same name. This lets teams fork a shipped profile by placing a modified copy in `.wklint/profiles/`.
+
+> **Amendment (December 2026): how the project root is found (#39).** This ADR assumed a
+> project root without saying where it comes from. In practice it was derived only from
+> `--config-path`, so `.wklint/profiles/` (and a `.wklintrc.json` `profile` field) were
+> ignored without that flag, including at pre-push. The project root now comes from the
+> shared resolver described in ADR 0001's pre-push amendment: the folder containing `.wk/`,
+> or the folder of an explicit `--config-path`.
 
 ```
 # Project-level profiles

@@ -4,7 +4,20 @@ This guide covers how to configure the linter, work with profiles, and author cu
 
 ## Configuration
 
-Project-level configuration lives in `.wklintrc.json`, placed at your project root (next to `wk.toml`). You can also specify a path with `--config-path`.
+Project-level configuration lives in `.wklintrc.json` at your project root: the folder that contains `.wk/` (not inside `.wk/` itself). It's picked up automatically by both `wk lint` and the `wk push` pre-push check.
+
+```
+my-project/
+├── .wk/
+│   └── wk.toml
+├── .wklintrc.json
+├── .wklint/            # optional: project rules and profiles
+└── recipes/
+```
+
+`wk lint` finds the project by walking up from your current directory to the first folder containing `.wk/wk.toml`, the same way `wk` does. Pre-push uses the project root `wk` passes it. To use a different file, pass `--config-path`; it replaces the discovered config, and its folder is treated as the project root for `.wklint/`. If the path you pass doesn't exist, you get a `CONFIG_PATH_INVALID` warning and no config is applied.
+
+Because discovery is automatic, everything in the project root applies to every lint and every push, whether or not you pass a flag. That includes project rules in `.wklint/rules/` when there's no `.wklintrc.json`. Pre-push lints every recipe in the sync folder, unchanged ones included, so an `error`-level project rule or override can block a push for recipes nobody touched. A malformed `.wklintrc.json` fails every lint, and so blocks every push, until it's fixed; the error names the file.
 
 ```json
 {
@@ -25,7 +38,7 @@ Project-level configuration lives in `.wklintrc.json`, placed at your project ro
 | `version` | string (semver) | Config schema version. Required. |
 | `profile` | string | Profile name (`standard` or `strict`). Optional; defaults to `standard`. |
 | `rules` | map | Rule ID to severity override. Values: `"off"`, `"info"`, `"warn"`, `"error"`. |
-| `ignore_files` | string array | Glob patterns for files to skip entirely. Relative to project root. |
+| `ignore_files` | string array | Glob patterns for files to skip entirely. A pattern matches the path relative to the project root (e.g. `legacy/*.recipe.json`, always with `/`) or the file name alone (e.g. `*.draft.recipe.json`). `*` doesn't cross folders. |
 
 ### Severity Resolution
 
@@ -484,15 +497,15 @@ Connector skill authors can combine both formats in a single file — v0.1.0 con
 # Load connector rules from a skills directory
 wk lint recipe.json --skills-path ./skills/
 
-# Project rules are auto-discovered from .wklint/rules/
-wk lint recipe.json --config-path .wklintrc.json
+# Project rules are auto-discovered from .wklint/rules/ in the project root
+wk lint recipe.json
 ```
 
 The linter discovers rules from two paths:
 1. `--skills-path` — walks the directory recursively, loading all `lint-rules.json` files
-2. Project root (derived from `--config-path`) — loads all `*.json` files from `.wklint/rules/`
+2. Project root (see [Configuration](#configuration)) — loads all `*.json` files from `.wklint/rules/`
 
-Both paths are optional. Without them, only built-in rules run.
+Both paths are optional. Outside a wk project and without `--skills-path`, only built-in rules run.
 
 ### Getting Started with a Template
 
@@ -510,12 +523,12 @@ The template includes examples of the most common patterns: required fields, UUI
 You can validate your custom rules against a directory of real recipes by running the linter over the whole corpus:
 
 ```bash
-wk lint ./recipes/ --skills-path ./skills/ --config-path .wklintrc.json
+wk lint ./recipes/ --skills-path ./skills/
 ```
 
 This runs all four tiers — including your custom rules — on every recipe in the directory and reports diagnostics per file. Files that aren't valid recipes are skipped gracefully.
 
-Without `--skills-path` or `--config-path`, only built-in rules run.
+Outside a wk project and without `--skills-path`, only built-in rules run.
 
 ---
 
